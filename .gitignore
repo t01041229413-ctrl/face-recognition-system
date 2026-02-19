@@ -33,3 +33,24 @@ ENV/
 # Models
 models/*
 !models/.gitkeep
+
+# Node.js / Frontend
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm
+.DS_Store
+
+# Frontend Build
+frontend/dist/
+frontend/build/
+frontend/.env
+frontend/.env.local
+
+# Backend
+backend/.env
+backend/.env.local
+backend/logs/
+backend/data/
