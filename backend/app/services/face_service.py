@@ -96,7 +96,7 @@ class FaceService:
     def recognize_face(self, image: np.ndarray, threshold: float = 0.5) -> Optional[Dict]:
         """
         Recognize a face in the image.
-        Returns the best match user or None.
+        Returns the data about largest face including bbox and (optional) matched user.
         """
         faces = self.app.get(image)
         if not faces:
@@ -105,6 +105,7 @@ class FaceService:
         # For simplicity, check the largest face
         target_face = sorted(faces, key=lambda x: (x.bbox[2]-x.bbox[0]) * (x.bbox[3]-x.bbox[1]), reverse=True)[0]
         target_embedding = target_face.embedding
+        bbox = target_face.bbox.tolist() # [x1, y1, x2, y2]
         
         best_match = None
         max_similarity = -1.0
@@ -112,9 +113,6 @@ class FaceService:
         for user_id, data in self.metadata.items():
             user_embeddings = data.get("embeddings", [])
             for emb in user_embeddings:
-                # Calculate Cosine Similarity
-                # sim = dot(a, b) / (norm(a) * norm(b))
-                # InsightFace embeddings are usually normalized, but let's be safe
                 emb = np.array(emb)
                 sim = np.dot(target_embedding, emb) / (np.linalg.norm(target_embedding) * np.linalg.norm(emb))
                 
@@ -122,15 +120,23 @@ class FaceService:
                     max_similarity = sim
                     best_match = user_id
 
+        result = {
+            "bbox": bbox,
+            "identified": False,
+            "name": "Unknown",
+            "similarity": 0.0
+        }
+
         if max_similarity > threshold and best_match:
             user_info = self.metadata[best_match]
-            return {
+            result.update({
+                "identified": True,
                 "user_id": best_match,
                 "name": user_info["name"],
                 "similarity": float(max_similarity)
-            }
+            })
         
-        return None
+        return result
 
 # Singleton instance
 face_service = FaceService()

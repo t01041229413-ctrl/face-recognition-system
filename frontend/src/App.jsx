@@ -1,16 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import CameraFeed from './components/CameraFeed';
 import { registerUser, recognizeFace, fetchUsers } from './api';
 import { dataURItoFile } from './utils';
-import { UserPlus, ScanFace, Users, RefreshCw, X } from 'lucide-react';
+import { UserPlus, ScanFace, Users, RefreshCw, X, Play, Square } from 'lucide-react';
 import clsx from 'clsx';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('recognize'); // 'register' | 'recognize' | 'users'
+  const [activeTab, setActiveTab] = useState('recognize');
   const [capturedImage, setCapturedImage] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+
+  // Real-time detection state
+  const [isAutoDetecting, setIsAutoDetecting] = useState(false);
+  const [realTimeResult, setRealTimeResult] = useState(null);
+  const cameraRef = useRef(null);
 
   // Registration state
   const [regName, setRegName] = useState('');
@@ -18,6 +23,29 @@ function App() {
 
   // Users list state
   const [usersList, setUsersList] = useState({});
+
+  // Detection loop
+  useEffect(() => {
+    let interval;
+    if (activeTab === 'recognize' && isAutoDetecting && !capturedImage) {
+      interval = setInterval(async () => {
+        if (!cameraRef.current) return;
+        const imageSrc = cameraRef.current.getScreenshot();
+        if (!imageSrc) return;
+
+        try {
+          const file = dataURItoFile(imageSrc, 'live.jpg');
+          const res = await recognizeFace(file);
+          setRealTimeResult(res.data);
+        } catch (err) {
+          console.error("Auto detect error:", err);
+        }
+      }, 600); // 600ms interval for balance between real-time and server load
+    } else {
+      setRealTimeResult(null);
+    }
+    return () => clearInterval(interval);
+  }, [activeTab, isAutoDetecting, capturedImage]);
 
   const handleCapture = (imageSrc) => {
     setCapturedImage(imageSrc);
@@ -148,8 +176,21 @@ function App() {
         {/* Recognize Tab */}
         {activeTab === 'recognize' && (
           <div className="flex flex-col items-center space-y-6">
+            <div className="flex items-center gap-4 bg-gray-800 p-2 rounded-full px-6 border border-gray-700">
+              <span className="text-sm font-medium text-gray-400">실시간 감지</span>
+              <button
+                onClick={() => setIsAutoDetecting(!isAutoDetecting)}
+                className={clsx(
+                  "flex items-center gap-2 px-4 py-1 rounded-full transition-all text-sm font-bold",
+                  isAutoDetecting ? "bg-red-500/20 text-red-400 border border-red-500/50" : "bg-green-500/20 text-green-400 border border-green-500/50"
+                )}
+              >
+                {isAutoDetecting ? <><Square size={14} fill="currentColor" /> 중지</> : <><Play size={14} fill="currentColor" /> 시작</>}
+              </button>
+            </div>
+
             {!capturedImage ? (
-              <CameraFeed onCapture={handleCapture} label="실시간 화면" />
+              <CameraFeed ref={cameraRef} onCapture={handleCapture} label="실시간 화면" results={realTimeResult} />
             ) : (
               <div className="flex flex-col items-center space-y-4 w-full max-w-lg">
                 <img src={capturedImage} alt="Captured" className="w-full rounded-lg shadow-lg border border-gray-700" />
